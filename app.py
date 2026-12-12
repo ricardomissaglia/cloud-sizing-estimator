@@ -19,6 +19,12 @@ from database.azure_pricing_service import (
     get_latest_azure_prices,
     get_azure_sync_history,
 )
+from database.gcp_pricing_service import (
+    get_gcp_api_cooldown,
+    fetch_and_save_gcp_prices,
+    get_latest_gcp_prices,
+    get_gcp_sync_history,
+)
 
 st.set_page_config(
     page_title="Cloud Sizing & Cost Estimator",
@@ -165,6 +171,52 @@ with st.sidebar.expander("📋 Log de Sincronização Azure"):
     else:
         st.caption("Nenhuma sincronização registrada ainda.")
 
+st.sidebar.divider()
+regiao_gcp = st.sidebar.selectbox(
+    "🌎 Região Google Cloud (API Oficial)",
+    options=["southamerica-east1", "us-central1", "us-east1"],
+    format_func=lambda r: {
+        "southamerica-east1": "🇧🇷 South America East 1 (São Paulo)",
+        "us-central1": "🇺🇸 US Central 1 (Iowa)",
+        "us-east1": "🇺🇸 US East 1 (Carolina do Sul)",
+    }[r],
+    key="regiao_gcp_select",
+)
+
+@st.fragment(run_every="1s")
+def render_gcp_button():
+    pode_gcp, segs_gcp = get_gcp_api_cooldown()
+    if pode_gcp:
+        if st.button("🔄 Sincronizar Preços Reais GCP", use_container_width=True):
+            with st.spinner("Consultando Google Cloud Billing API..."):
+                ok, msg = fetch_and_save_gcp_prices(regiao_gcp)
+                if ok:
+                    st.success(msg)
+                    st.rerun()
+                else:
+                    st.error(msg)
+    else:
+        mins, secs = divmod(segs_gcp, 60)
+        st.button(
+            f"⏳ API GCP bloqueada ({mins:02d}:{secs:02d} restantes)",
+            disabled=True,
+            use_container_width=True,
+        )
+
+with st.sidebar:
+    render_gcp_button()
+
+gcp_db = get_latest_gcp_prices()
+if gcp_db:
+    st.sidebar.caption(f"✅ GCP ativo ({gcp_db['region']}) • {gcp_db['updated_at']}")
+
+with st.sidebar.expander("📋 Log de Sincronização GCP"):
+    hist_gcp = get_gcp_sync_history(10)
+    if hist_gcp:
+        st.dataframe(pd.DataFrame(hist_gcp), use_container_width=True, hide_index=True)
+    else:
+        st.caption("Nenhuma sincronização registrada ainda.")
+
 precos = {}
 nomes_tarifas = {
     "vcpu": "🖥️ vCPU / hora",
@@ -184,16 +236,19 @@ for provedor in PRECOS_PADRAO:
         for recurso, valor_padrao in PRECOS_PADRAO[provedor].items():
             if provedor == "Microsoft Azure" and azure_db and recurso in azure_db:
                 valor_inicial = float(azure_db[recurso])
+            elif provedor == "Google Cloud" and gcp_db and recurso in gcp_db:
+                valor_inicial = float(gcp_db[recurso])
             else:
                 valor_inicial = valor_padrao
 
+            id_sync = (azure_db["id"] if azure_db else 0) if provedor == "Microsoft Azure" else (gcp_db["id"] if gcp_db else 0)
             precos[provedor][recurso] = st.number_input(
                 nomes_tarifas[recurso],
                 min_value=0.0,
                 value=valor_inicial,
                 step=0.001,
                 format="%.4f",
-                key=f"{provedor}_{recurso}_{azure_db['id'] if azure_db else 0}",
+                key=f"{provedor}_{recurso}_{id_sync}",
             )
 
 with st.form("form_cloud"):
@@ -427,6 +482,12 @@ if calcular:
                 else "Tabela de Referência Padrão (Offline)"
             )
 
+            info_gcp_relatorio = (
+                f"API Oficial Google Cloud (Região: {gcp_db['region']} • Sincronizado em: {gcp_db['updated_at']})"
+                if gcp_db
+                else "Tabela de Referência Padrão (Offline)"
+            )
+
             if st.session_state.get("ultimo_parecer_ia"):
                 proposta_md += (
                     "\n---\n\n"
@@ -439,7 +500,7 @@ if calcular:
                 "### 🔍 Premissas de Precificação & Rastreabilidade (FinOps)\n"
                 f"* **Taxa de Câmbio Aplicada:** R$ {dolar:.4f} *(Origem: {fx_info['source']} | Atualizado em: {fx_info['updated_at']})*\n"
                 f"* **Base Tarifária Microsoft Azure:** {info_azure_relatorio}\n"
-                "* **Base Tarifária Google Cloud:** Tabela de Referência Unitária Configurada\n"
+                f"* **Base Tarifária Google Cloud:** {info_gcp_relatorio}\n"
                 "* **Validade Estimada das Tarifas:** Sujeita à variação cambial e reajustes públicos dos provedores Cloud.\n"
             )
             proposta_md += bloco_auditoria
@@ -452,6 +513,7 @@ if calcular:
                 dolar,
                 parecer_ia=st.session_state.get("ultimo_parecer_ia", ""),
                 info_azure=info_azure_relatorio,
+                info_gcp=info_gcp_relatorio,
             )
 
             b1, b2, b3 = st.columns(3)

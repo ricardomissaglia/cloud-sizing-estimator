@@ -1,0 +1,43 @@
+Listagem de caminhos de pasta para o volume Windows-SSD
+O número de série do volume é D660-085C
+C:.
+¦   .gitignore
+¦   app.py
+¦   c-digo-significado-18.csv
+¦   cloudsizing.png
+¦   cloud_sizing.db
+¦   config.toml
+¦   exchange_service.py
+¦   requirements.txt
+¦   tree.txt
+¦   Usando API.py
+¦   __init__.py
+¦   
++---.streamlit
+¦       config.toml
+¦       secrets.toml
+¦       
++---data
++---database
+¦   ¦   azure_pricing_service.py
+¦   ¦   exchange_service.py
+¦   ¦   gcp_pricing.py
+¦   ¦   __init__.py
+¦   ¦   
+¦   +---__pycache__
+¦           azure_pricing_service.cpython-313.pyc
+¦           exchange_service.cpython-313.pyc
+¦           __init__.cpython-313.pyc
+¦           
++---modules
+    ¦   ai_advisor.py
+    ¦   calculator.py
+    ¦   pdf_generator.py
+    ¦   proposal.py
+    ¦   
+    +---__pycache__
+            ai_advisor.cpython-313.pyc
+            calculator.cpython-313.pyc
+            pdf_generator.cpython-313.pyc
+            proposal.cpython-313.pyc
+            
